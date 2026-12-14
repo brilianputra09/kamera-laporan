@@ -1,0 +1,186 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kamera Dokumentasi</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      text-align: center;
+      max-width: 700px;
+      margin: auto;
+    }
+
+    video {
+      width: 100%;
+      max-height: 65vh;
+      background: #222;
+      border-radius: 10px;
+    }
+
+    button {
+      padding: 12px 20px;
+      margin: 8px;
+      cursor: pointer;
+    }
+
+    #status {
+      margin: 12px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h3>Kamera Dokumentasi</h3>
+
+  <video id="video" autoplay playsinline muted></video>
+
+  <div>
+    <button onclick="capturePhoto()">
+      Ambil Gambar
+    </button>
+
+    <button onclick="closeCamera()">
+      Tutup Kamera
+    </button>
+  </div>
+
+  <p id="status">Meminta akses kamera...</p>
+
+  <canvas id="canvas" hidden></canvas>
+
+  <script>
+    let stream = null;
+
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const statusEl = document.getElementById('status');
+
+    // Mengaktifkan kamera
+    async function startCamera() {
+
+      if (!navigator.mediaDevices ||
+          !navigator.mediaDevices.getUserMedia) {
+
+        statusEl.textContent =
+          'Browser tidak mendukung akses kamera.';
+
+        return;
+      }
+
+      try {
+
+        stream =
+          await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+
+        video.srcObject = stream;
+
+        await video.play();
+
+        statusEl.textContent =
+          'Kamera aktif. Silakan ambil gambar.';
+
+      } catch (err) {
+
+        console.error(err);
+
+        statusEl.textContent =
+          'Gagal membuka kamera: ' + err.message;
+      }
+    }
+
+    // Mengambil gambar dari kamera
+    async function capturePhoto() {
+
+      if (!stream ||
+          !video.videoWidth ||
+          !video.videoHeight) {
+
+        alert('Kamera belum siap.');
+        return;
+      }
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      const ctx = canvas.getContext('2d');
+
+      ctx.drawImage(
+        video,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+
+      const blob = await new Promise(resolve => {
+        canvas.toBlob(resolve, 'image/jpeg', 0.85);
+      });
+
+      if (!blob) {
+        alert('Gagal mengambil foto.');
+        return;
+      }
+
+      if (blob.size > 5 * 1024 * 1024) {
+        alert('Foto melebihi batas 5 MB.');
+        return;
+      }
+
+      const reader = new FileReader();
+
+      reader.onload = function() {
+
+        if (!window.opener || window.opener.closed) {
+          alert('Halaman laporan sudah tidak tersedia.');
+          return;
+        }
+
+        window.opener.postMessage({
+          type: 'CAMERA_CAPTURE',
+          image: reader.result
+        }, '*');
+
+        statusEl.textContent =
+          'Foto berhasil dikirim ke aplikasi laporan.';
+
+        closeCamera();
+
+        setTimeout(() => window.close(), 500);
+      };
+
+      reader.readAsDataURL(blob);
+    }
+
+    // Mematikan kamera
+    function closeCamera() {
+
+      if (stream) {
+
+        stream.getTracks().forEach(track => {
+          track.stop();
+        });
+
+        stream = null;
+      }
+
+      video.srcObject = null;
+    }
+
+    window.addEventListener('beforeunload', closeCamera);
+
+    // Jalankan kamera ketika halaman dibuka
+    startCamera();
+
+  </script>
+
+</body>
+</html>
